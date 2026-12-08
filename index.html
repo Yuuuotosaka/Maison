@@ -287,6 +287,28 @@
       gap: 12px;
       animation: trashFlashUltra 0.35s infinite alternate ease-in-out;
     }
+    #sport-alert {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border: 3px solid #35e9df;
+      border-radius: 14px;
+      background: linear-gradient(110deg, #123b70, #075b60);
+    }
+    #sport-alert .sport-pulse {
+      font-size: 2rem;
+      animation: sportPulse 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes sportPulse {
+      from { transform: scale(0.9); opacity: 0.75; }
+      to { transform: scale(1.13); opacity: 1; }
+    }
+    #btn-sport-done { padding: 10px 12px; }
+    @media (prefers-reduced-motion: reduce) {
+      #sport-alert .sport-pulse { animation: none; }
+    }
+
     @keyframes trashFlashUltra {
       0% {
         box-shadow: 0 0 16px rgba(255, 23, 68, 0.7);
@@ -1508,6 +1530,16 @@
         <button class="btn-trash-done" id="btn-trash-done" type="button" title="Désactiver jusqu'au prochain lundi">
           <span class="check-badge">✓</span>
           <span>FAIT</span>
+        </button>
+      </div>
+      <div id="sport-alert">
+        <div class="sport-pulse" aria-hidden="true">🏋️</div>
+        <div style="flex:1;">
+          <div style="font-size:1.15rem;font-weight:900;color:#fff;">C'EST L'HEURE DU SPORT !</div>
+          <div id="sport-alert-sub" style="font-size:0.84rem;color:#c5fffa;font-weight:700;">Romain &amp; Amélie, à vous de jouer !</div>
+        </div>
+        <button class="btn-trash-done" id="btn-sport-done" type="button">
+          <span class="check-badge">✓</span><span>SÉANCE TERMINÉE</span>
         </button>
       </div>
     </div>
@@ -2795,6 +2827,7 @@
 
       updateCoupleCounter(now);
       checkNightMode(now);
+      checkSport(now);
       checkTrash(now);
       checkMedAlert(now);
       checkBirthdays(now);
@@ -2834,6 +2867,36 @@
     let inkyData = {};
     let syncedWeekId = null;
     let trashDoneWeek = null;
+
+    let sportDone = {};
+    let sportPending = false;
+    function sportSession(now) {
+      const day = now.getDay();
+      if (!((day === 4 && now.getHours() >= 18) || (day === 0 && now.getHours() >= 8))) return null;
+      const date = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+      return { key: day === 4 ? 'thursday' : 'sunday', date };
+    }
+    function checkSport(now) {
+      const session = sportSession(now);
+      const visible = session && sportDone[session.key] !== session.date;
+      document.getElementById('sport-alert').style.display = visible ? 'flex' : 'none';
+      document.getElementById('btn-sport-done').disabled = sportPending;
+    }
+    document.getElementById('btn-sport-done').addEventListener('click', async () => {
+      const session = sportSession(new Date());
+      if (!session || sportPending) return;
+      sportPending = true;
+      checkSport(new Date());
+      try {
+        await set(ref(db, 'sport_done/' + session.key), session.date);
+        sportDone[session.key] = session.date;
+      } catch (error) {
+        alert('Impossible de valider la séance. Vérifie la connexion.');
+      } finally {
+        sportPending = false;
+        checkSport(new Date());
+      }
+    });
 
     function getWeekId(d) {
       const target = new Date(d.valueOf());
@@ -3263,6 +3326,11 @@
         set(ref(db, 'inky_med_week'), currentWeek);
         set(ref(db, 'inky_meds'), {});
       }
+    });
+
+    onValue(ref(db, 'sport_done'), snapshot => {
+      sportDone = snapshot.val() || {};
+      checkSport(new Date());
     });
 
     onValue(ref(db, 'trash_done_week'), snapshot => {
