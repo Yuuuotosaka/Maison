@@ -2051,7 +2051,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
-    import { getDatabase, ref, set, push, onValue, remove, update, runTransaction } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
+    import { getDatabase, ref, set, push, onValue, remove, update, runTransaction, get } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC2Bi1EjeEZVB6UzQGbeuH5Cqf2ldinZYs",
@@ -2063,18 +2063,74 @@
       appId: "1:762313361719:web:cb448358197513cded72b2"
     };
 
+    // Capturer le HTML d'origine avant les modifications dynamiques de la page.
+    const dashboardOriginalMarkup = document.documentElement.outerHTML;
+    const dashboardOriginalAssets = [...document.querySelectorAll('script[type="module"], style')]
+      .map(node => node.textContent).join('\n');
+    const DASHBOARD_REFRESH_MS = 5 * 60 * 1000;
+    let databaseConnected = false;
+    let dashboardRefreshReady = false;
+    let lastDashboardInteraction = 0;
+    let latestDashboardSync = null;
+    let pendingDashboardUpdate = null;
+    let dashboardReloading = false;
+    const dashboardSubscriptions = [];
+
+    function updateSyncStatus() {
+      const syncEl = document.getElementById('sync-status');
+      syncEl.classList.toggle('offline', !databaseConnected);
+      syncEl.title = databaseConnected
+        ? 'Connecté · synchronisation active' + (latestDashboardSync
+          ? ' · dernière vérification : ' + latestDashboardSync.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) : '')
+        : 'Hors ligne · reconnexion automatique';
+    }
+
+    // Conserve les abonnements temps réel ; le contrôle périodique réutilise
+    // les mêmes fonctions de rendu et ignore les données inchangées.
+    function watchDashboard(path, apply) {
+      const entry = { target: ref(db, path), revision: 0, signature: undefined, reading: false };
+      entry.deliver = snapshot => {
+        const signature = JSON.stringify(snapshot.val());
+        if (signature === entry.signature) return;
+        apply(snapshot);
+        entry.signature = signature;
+        entry.revision++;
+      };
+      dashboardSubscriptions.push(entry);
+      onValue(entry.target, entry.deliver, error => console.error('Écoute Firebase : ' + path, error));
+    }
+
+    async function refreshDashboardDatabase() {
+      if (!databaseConnected) return;
+      const results = await Promise.allSettled(dashboardSubscriptions.map(async entry => {
+        if (entry.reading) return false;
+        entry.reading = true;
+        const revision = entry.revision;
+        try {
+          const snapshot = await get(entry.target);
+          // Ne jamais écraser une notification plus récente reçue pendant la lecture.
+          if (revision === entry.revision) entry.deliver(snapshot);
+          return true;
+        } finally {
+          entry.reading = false;
+        }
+      }));
+      if (results.length && results.every(r => r.status === 'fulfilled' && r.value === true)) {
+        latestDashboardSync = new Date();
+        updateSyncStatus();
+      } else {
+        results.filter(r => r.status === 'rejected').forEach(r => console.warn('Lecture Firebase :', r.reason));
+      }
+    }
+
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
     onValue(ref(db, '.info/connected'), (snap) => {
-      const syncEl = document.getElementById('sync-status');
-      if (snap.val() === true) {
-        syncEl.classList.remove('offline');
-        syncEl.title = 'Connecté (synchronisation active)';
-      } else {
-        syncEl.classList.add('offline');
-        syncEl.title = 'Hors ligne';
-      }
+      const wasConnected = databaseConnected;
+      databaseConnected = snap.val() === true;
+      updateSyncStatus();
+      if (databaseConnected && !wasConnected && dashboardRefreshReady) refreshDashboard(true);
     });
 
     /* NAVIGATION TACTILE UNIVERSELLE FIABILISÉE */
@@ -2875,7 +2931,7 @@
     function showWeatherError(){ if(weatherEl) weatherEl.textContent='🌤️ Météo indisponible'; }
     function loadAfternoonWeather(location, isFallback=false){
       const url='https://api.open-meteo.com/v1/forecast?latitude='+location.lat+'&longitude='+location.lon+'&hourly=temperature_2m,weather_code&forecast_days=1&timezone=auto';
-      fetch(url).then(r=>{if(!r.ok)throw new Error('weather');return r.json();}).then(data=>{
+      fetch(url, { cache: 'no-store' }).then(r=>{if(!r.ok)throw new Error('weather');return r.json();}).then(data=>{
         const times=data.hourly?.time||[], temps=data.hourly?.temperature_2m||[], codes=data.hourly?.weather_code||[];
         const today=new Date(); const targetHour=15; let best=-1,delta=Infinity;
         times.forEach((t,i)=>{const d=new Date(t);if(d.getDate()===today.getDate()&&d.getMonth()===today.getMonth()&&d.getFullYear()===today.getFullYear()){const diff=Math.abs(d.getHours()-targetHour);if(diff<delta){delta=diff;best=i;}}});
@@ -2887,7 +2943,6 @@
         else showWeatherError();
       });
     }
-    loadAfternoonWeather(weatherLocations[0]);
     /* Décor animé de fond supprimé pour alléger la tablette. */
     /* ANIMATIONS DYNAMIQUES ET MICRO-INTERACTIONS */
     document.addEventListener('click',e=>{
@@ -3074,7 +3129,9 @@
       if (menuSyncInFlight) return;
       menuSyncInFlight = true;
       try {
-        const response = await fetch(new URL('weekly-menu.json', window.location.href), { cache: 'no-store' });
+        const url = new URL('weekly-menu.json', window.location.href);
+        url.searchParams.set('_refresh', String(Date.now()));
+        const response = await fetch(url, { cache: 'no-store' });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         await applyPublishedWeeklyMenu(await response.json());
       } catch (error) {
@@ -3488,12 +3545,12 @@
     });
 
     /* ÉCOUTEURS FIREBASE */
-    onValue(ref(db, 'amelie_work_schedule'), snapshot => {
+    watchDashboard('amelie_work_schedule', snapshot => {
       amelieSchedules = snapshot.val() || {};
       renderAmelieSchedule();
     });
 
-    onValue(ref(db, 'inky_med_week'), snapshot => {
+    watchDashboard('inky_med_week', snapshot => {
       syncedWeekId = snapshot.val();
       const now = new Date();
       const currentWeek = getWeekId(now);
@@ -3504,82 +3561,177 @@
       }
     });
 
-    onValue(ref(db, 'sport_done'), snapshot => {
+    watchDashboard('sport_done', snapshot => {
       sportDone = snapshot.val() || {};
       checkSport(new Date());
     });
 
-    onValue(ref(db, 'trash_done_week'), snapshot => {
+    watchDashboard('trash_done_week', snapshot => {
       trashDoneWeek = snapshot.val();
       checkTrash(new Date());
     });
 
-    onValue(ref(db, 'birthdays'), snapshot => {
+    watchDashboard('birthdays', snapshot => {
       birthdaysData = snapshot.val() || {};
       checkBirthdays(new Date());
       renderBirthdaysList();
     });
 
-    onValue(ref(db, 'user_moods'), snapshot => {
+    watchDashboard('user_moods', snapshot => {
       renderMoods(snapshot.val());
     });
 
-    onValue(ref(db, 'household_tasks'), snapshot => {
+    watchDashboard('household_tasks', snapshot => {
       tasksData = snapshot.val() || {};
       renderTasks();
     });
 
-    onValue(ref(db, 'pool_data'), snapshot => {
+    watchDashboard('pool_data', snapshot => {
       poolData = snapshot.val() || {};
       renderPoolData();
     });
 
-    onValue(ref(db, 'pool_stocks'), snapshot => {
+    watchDashboard('pool_stocks', snapshot => {
       if (snapshot.val()) poolStocks = { ...poolStocks, ...snapshot.val() };
       renderPoolStocks();
     });
 
-    onValue(ref(db, 'vehicles_data'), snapshot => {
+    watchDashboard('vehicles_data', snapshot => {
       if (snapshot.val()) vehiclesData = { ...vehiclesData, ...snapshot.val() };
       renderVehicles();
     });
 
-    onValue(ref(db, 'diy_projects'), snapshot => {
+    watchDashboard('diy_projects', snapshot => {
       diyProjects = snapshot.val() || {};
       renderDiyProjects();
     });
 
-    onValue(ref(db, 'inky_meds'), snapshot => {
+    watchDashboard('inky_meds', snapshot => {
       inkyData = snapshot.val() || {};
       renderMedWeek();
     });
 
-    let checkedPublishedMenu = false;
-    onValue(ref(db, 'jow_recipes'), snapshot => {
+    watchDashboard('jow_recipes', snapshot => {
       jowRecipes = snapshot.val() || [];
       renderJow();
       refreshRecipeDetail();
-      if (!checkedPublishedMenu) {
-        checkedPublishedMenu = true;
-        checkPublishedWeeklyMenu();
-        setInterval(checkPublishedWeeklyMenu, 5 * 60 * 1000);
-        document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) checkPublishedWeeklyMenu();
-        });
-      }
     });
 
-    onValue(ref(db, 'love_notes'), snapshot => {
+    watchDashboard('love_notes', snapshot => {
       allNotes = snapshot.val() || {};
       renderLoveEncart();
     });
 
+    // Une mise à jour des données ne recharge jamais la page. Pour un changement
+    // du code HTML/CSS/JS seulement, attendre que personne ne soit en train de saisir.
+    function dashboardIsBusy() {
+      const focused = document.activeElement;
+      return !!document.querySelector('.modal-overlay.open, #fx-overlay.active') ||
+        !!(focused && focused.matches('input, textarea, select, [contenteditable="true"], iframe') && focused.getClientRects().length) ||
+        Date.now() - lastDashboardInteraction < 15000;
+    }
+
+    function dashboardFingerprint(value) {
+      let hash = 2166136261;
+      for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+      return (hash >>> 0).toString(16);
+    }
+
+    function applyPendingDashboardUpdate() {
+      if (!pendingDashboardUpdate || dashboardReloading || document.hidden || !navigator.onLine || dashboardIsBusy()) return;
+      const { signature, assetsChanged } = pendingDashboardUpdate;
+      try {
+        const attempt = JSON.parse(sessionStorage.getItem('dashboard_update_attempt') || 'null');
+        // Garde-fou si le navigateur sert encore l'ancien HTML ou injecte son propre balisage.
+        if (attempt?.signature === signature && (!assetsChanged || Date.now() - attempt.at < 15 * 60 * 1000)) return;
+        sessionStorage.setItem('dashboard_update_attempt', JSON.stringify({ signature, at: Date.now() }));
+        sessionStorage.setItem('dashboard_update_slide', String(currentSlide));
+      } catch (error) { console.warn('Stockage de session indisponible', error); }
+      dashboardReloading = true;
+      const url = new URL(window.location.href);
+      url.searchParams.set('_dashboard_refresh', String(Date.now()));
+      window.location.replace(url.href);
+    }
+
+    let dashboardCodeCheckInFlight = false;
+    async function checkDashboardCode() {
+      if (dashboardCodeCheckInFlight || !navigator.onLine) return;
+      dashboardCodeCheckInFlight = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const url = new URL(window.location.href);
+        url.hash = '';
+        url.searchParams.set('_dashboard_refresh', String(Date.now()));
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const remote = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (!remote.getElementById('jow-list') || !remote.getElementById('sync-status') ||
+            !remote.querySelector('script[type="module"]')) return;
+        const markup = remote.documentElement.outerHTML;
+        if (markup === dashboardOriginalMarkup) {
+          pendingDashboardUpdate = null;
+          return;
+        }
+        const assets = [...remote.querySelectorAll('script[type="module"], style')]
+          .map(node => node.textContent).join('\n');
+        pendingDashboardUpdate = { signature: dashboardFingerprint(markup), assetsChanged: assets !== dashboardOriginalAssets };
+        applyPendingDashboardUpdate();
+      } catch (error) {
+        console.warn('Vérification du HTML :', error);
+      } finally {
+        clearTimeout(timeout);
+        dashboardCodeCheckInFlight = false;
+      }
+    }
+
+    let lastCalendarRefresh = Date.now();
+    function refreshDashboardCalendar() {
+      const frame = document.getElementById('gcal-frame');
+      if (document.activeElement === frame || Date.now() - lastCalendarRefresh < DASHBOARD_REFRESH_MS) return;
+      lastCalendarRefresh = Date.now();
+      frame.src = frame.src;
+    }
+
+    let lastGlobalRefresh = 0;
+    function refreshDashboard(force = false) {
+      if (dashboardReloading || !navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastGlobalRefresh < 10000) return;
+      lastGlobalRefresh = now;
+      refreshDashboardDatabase();
+      if (databaseConnected) checkPublishedWeeklyMenu();
+      loadAfternoonWeather(weatherLocations[0]);
+      refreshDashboardCalendar();
+      checkDashboardCode();
+      // Les libellés de dates et d'ancienneté évoluent même sans écriture Firebase.
+      if (!dashboardIsBusy()) { renderTasks(); renderAmelieSchedule(); }
+    }
+
+    ['pointerdown', 'touchstart', 'keydown', 'input'].forEach(event =>
+      document.addEventListener(event, () => { lastDashboardInteraction = Date.now(); }, { passive: true }));
+    window.addEventListener('online', () => refreshDashboard(true));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshDashboard(true);
+    });
+
+    try {
+      const slide = sessionStorage.getItem('dashboard_update_slide');
+      if (slide === '0' || slide === '1') window.goToSlide(Number(slide));
+      sessionStorage.removeItem('dashboard_update_slide');
+      const cleanUrl = new URL(window.location.href);
+      if (cleanUrl.searchParams.has('_dashboard_refresh')) {
+        cleanUrl.searchParams.delete('_dashboard_refresh');
+        history.replaceState(history.state, '', cleanUrl.href);
+      }
+    } catch (error) { console.warn('Restauration de la navigation :', error); }
+
     updateClock();
     setInterval(updateClock, 1000);
-    setInterval(() => {
-      const frame = document.getElementById('gcal-frame');
-      frame.src = frame.src;
-    }, 1800000);
+    dashboardRefreshReady = true;
+    refreshDashboard(true);
+    setInterval(refreshDashboard, DASHBOARD_REFRESH_MS);
+    setInterval(applyPendingDashboardUpdate, 30000);
   </script>
 </body>
 </html>
