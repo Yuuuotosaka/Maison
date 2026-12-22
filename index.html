@@ -748,6 +748,8 @@
     .jow-item.done .badge { background: rgba(48, 209, 88, 0.18); color: #81c784; }
 
     .jow-right-meta { display: flex; align-items: center; gap: 5px; flex: none; }
+    .jow-duration { color: var(--muted); font-size: 0.75rem; font-weight: 600; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+    .jow-item.done .jow-duration { color: #77717f; }
     .jow-detail-trigger { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
       border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; padding: 5px 0; cursor: pointer; }
     .jow-detail-trigger:focus-visible, .jow-status-btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
@@ -3298,6 +3300,13 @@
 
         const meta = document.createElement('div');
         meta.className = 'jow-right-meta';
+        if (typeof rec.minutes === 'number' && Number.isFinite(rec.minutes) && rec.minutes > 0) {
+          const duration = document.createElement('span');
+          duration.className = 'jow-duration';
+          duration.title = 'Durée indicative de la recette';
+          duration.textContent = rec.minutes + ' min';
+          meta.appendChild(duration);
+        }
         if (rec.expiry) {
           const expiry = document.createElement('span');
           expiry.className = 'jow-expiry';
