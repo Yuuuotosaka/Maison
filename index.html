@@ -747,6 +747,19 @@
     }
     .jow-item.done .badge { background: rgba(48, 209, 88, 0.18); color: #81c784; }
 
+    .jow-right-meta { display: flex; align-items: center; gap: 5px; flex: none; }
+    .jow-detail-trigger { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+      border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; padding: 5px 0; cursor: pointer; }
+    .jow-detail-trigger:focus-visible, .jow-status-btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .jow-status-btn { border: 1px solid transparent; font-family: inherit; cursor: pointer; min-height: 28px; }
+    .recipe-detail-box { max-width: 660px; }
+    .recipe-detail-box h3 { font-size: 1.4rem; color: var(--amber); }
+    .recipe-detail-box h4 { font-size: 1rem; color: var(--amber); margin: 8px 0 0; }
+    .recipe-detail-meta { font-size: 0.9rem; color: var(--muted); }
+    .recipe-detail-list { padding-left: 1.5rem; display: grid; gap: 9px; font-size: 1rem; line-height: 1.55; }
+    .recipe-detail-list li { padding-left: 4px; overflow-wrap: anywhere; }
+    .recipe-detail-actions { position: sticky; bottom: 0; background: var(--card); padding: 8px 0 0; }
+
     /* Traitement Inky */
     .med-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
     .med-day-col {
@@ -1572,10 +1585,10 @@
 
             <div class="card card-jow-expand">
               <div class="card-head">
-                <h2 class="serif">🍽️ Recettes Jow de la semaine</h2>
+                <h2 class="serif">🍽️ Recettes de la semaine</h2>
                 <div class="head-actions-wrap">
                   <button class="btn-dice" id="btn-random-dish" title="Choisir un plat au hasard pour ce soir">🎲 Tirer au sort</button>
-                  <button class="btn-action" id="btn-open-modal">📥 Importer Jow</button>
+                  <button class="btn-action" id="btn-open-modal">📥 Importer</button>
                 </div>
               </div>
               <div class="jow-list" id="jow-list">
@@ -1973,6 +1986,24 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="modal-recipe-detail" role="dialog" aria-modal="true" aria-labelledby="recipe-detail-title">
+    <div class="modal-box recipe-detail-box">
+      <h3 class="serif" id="recipe-detail-title"></h3>
+      <p class="recipe-detail-meta" id="recipe-detail-meta"></p>
+      <p id="recipe-detail-missing" style="color:var(--muted);line-height:1.5;" hidden>Cette recette a été importée avec son nom uniquement. Les prochains menus détaillés afficheront ici leurs ingrédients et leurs instructions.</p>
+      <div id="recipe-detail-body">
+        <h4>Ingrédients</h4>
+        <ul class="recipe-detail-list" id="recipe-detail-ingredients"></ul>
+        <h4>Préparation</h4>
+        <ol class="recipe-detail-list" id="recipe-detail-steps"></ol>
+      </div>
+      <div class="modal-actions recipe-detail-actions">
+        <button class="btn-secondary" id="btn-close-recipe-detail">Fermer</button>
+        <button class="btn-action" id="btn-done-recipe-detail">Marquer comme fait</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL LECTURE MOT DOUX EN GRAND -->
   <div class="modal-overlay" id="modal-read-love">
     <div class="modal-box">
@@ -2020,7 +2051,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
-    import { getDatabase, ref, set, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
+    import { getDatabase, ref, set, push, onValue, remove, update, runTransaction } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC2Bi1EjeEZVB6UzQGbeuH5Cqf2ldinZYs",
@@ -3033,6 +3064,126 @@
 
     let jowRecipes = [];
 
+    // Menu publié depuis GitHub uniquement après validation des courses.
+    // Format : { revision: entier croissant, recipes: [{ title, portions, minutes,
+    // ingredients: [texte], steps: [texte], expiry: "AAAA-MM-JJ" (facultatif) }] }.
+    // weekly-menu.json contient null tant qu'aucun nouveau menu n'est validé.
+    // Les tablettes déjà ouvertes vérifient régulièrement le fichier.
+    let menuSyncInFlight = false;
+    async function checkPublishedWeeklyMenu() {
+      if (menuSyncInFlight) return;
+      menuSyncInFlight = true;
+      try {
+        const response = await fetch(new URL('weekly-menu.json', window.location.href), { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        await applyPublishedWeeklyMenu(await response.json());
+      } catch (error) {
+        console.error('Échec de la synchronisation du menu publié', error);
+      } finally {
+        menuSyncInFlight = false;
+      }
+    }
+    const menuRevision = recipes => (Array.isArray(recipes) ? recipes : [])
+      .reduce((latest, recipe) => Math.max(latest, Number(recipe?.menuRevision) || 0), 0);
+    async function applyPublishedWeeklyMenu(menu) {
+      if (!menu || !Number.isSafeInteger(menu.revision) || menu.revision <= 0 ||
+          !Array.isArray(menu.recipes) || menu.recipes.length !== 7 ||
+          !menu.recipes.every(r => typeof r.title === 'string' && r.title.trim() &&
+            r.portions === 4 && Number.isFinite(r.minutes) && r.minutes > 0 &&
+            Array.isArray(r.ingredients) && r.ingredients.length && r.ingredients.every(x => typeof x === 'string' && x.trim()) &&
+            Array.isArray(r.steps) && r.steps.length && r.steps.every(x => typeof x === 'string' && x.trim()))) return;
+      if (menuRevision(jowRecipes) >= menu.revision) return;
+      await runTransaction(ref(db, 'jow_recipes'), current => {
+        if (menuRevision(current) >= menu.revision) return;
+        return menu.recipes.map(r => ({
+          title: r.title, icon: guessIcon(r.title), portions: r.portions, minutes: r.minutes,
+          ingredients: r.ingredients, steps: r.steps, expiry: r.expiry || null,
+          done: false, by: null, menuRevision: menu.revision
+        }));
+      }, { applyLocally: false });
+    }
+
+    const recipeModal = document.getElementById('modal-recipe-detail');
+    const recipeDoneButton = document.getElementById('btn-done-recipe-detail');
+    let activeRecipe = null;
+    let recipeReturnIndex = null;
+
+    function sameRecipe(a, b) {
+      return !!a && !!b && a.title === b.title &&
+        (a.menuRevision || 0) === (b.menuRevision || 0);
+    }
+
+    function closeRecipeDetail() {
+      recipeModal.classList.remove('open');
+      activeRecipe = null;
+      const trigger = document.querySelector('#dish-item-' + recipeReturnIndex + ' .jow-detail-trigger');
+      if (trigger) trigger.focus();
+      recipeReturnIndex = null;
+    }
+
+    function refreshRecipeDetail() {
+      if (!activeRecipe) return;
+      const recipe = jowRecipes[activeRecipe.originalIndex];
+      if (!sameRecipe(recipe, activeRecipe)) { closeRecipeDetail(); return; }
+      document.getElementById('recipe-detail-title').textContent = (recipe.icon || guessIcon(recipe.title)) + ' ' + recipe.title;
+      document.getElementById('recipe-detail-meta').textContent = [
+        recipe.portions ? recipe.portions + ' portions' : '',
+        recipe.minutes ? recipe.minutes + ' min' : '',
+        recipe.expiry ? 'À cuisiner avant le ' + new Date(recipe.expiry + 'T00:00:00').toLocaleDateString('fr-FR') : ''
+      ].filter(Boolean).join(' · ');
+      const hasDetails = Array.isArray(recipe.ingredients) && recipe.ingredients.length &&
+        Array.isArray(recipe.steps) && recipe.steps.length;
+      document.getElementById('recipe-detail-missing').hidden = !!hasDetails;
+      document.getElementById('recipe-detail-body').hidden = !hasDetails;
+      for (const [id, values] of [['recipe-detail-ingredients', recipe.ingredients], ['recipe-detail-steps', recipe.steps]]) {
+        const list = document.getElementById(id);
+        list.replaceChildren();
+        if (hasDetails) values.forEach(value => {
+          const li = document.createElement('li');
+          li.textContent = value;
+          list.appendChild(li);
+        });
+      }
+      recipeDoneButton.textContent = recipe.done ? 'Remettre à faire' : 'Marquer comme fait ✓';
+    }
+
+    function openRecipeDetail(rec) {
+      activeRecipe = rec;
+      recipeReturnIndex = rec.originalIndex;
+      refreshRecipeDetail();
+      if (!activeRecipe) return;
+      recipeModal.classList.add('open');
+      recipeModal.querySelector('.modal-box').scrollTop = 0;
+      document.getElementById('btn-close-recipe-detail').focus();
+    }
+
+    async function toggleRecipeDone(rec) {
+      const newDone = !rec.done;
+      try {
+        const result = await runTransaction(ref(db, 'jow_recipes'), current => {
+          const recipe = current?.[rec.originalIndex];
+          if (!sameRecipe(recipe, rec) || !!recipe.done !== !!rec.done) return;
+          return current.map((entry, index) => index === rec.originalIndex
+            ? { ...entry, done: newDone, by: newDone ? currentProfile : null } : entry);
+        }, { applyLocally: false });
+        if (result.committed && newDone) triggerFullScreenFX('jow');
+      } catch (error) {
+        console.error('Échec de la mise à jour de la recette', error);
+        alert('Impossible de modifier la recette. Réessaie dans un instant.');
+      }
+    }
+
+    document.getElementById('btn-close-recipe-detail').addEventListener('click', closeRecipeDetail);
+    recipeModal.addEventListener('click', e => { if (e.target === recipeModal) closeRecipeDetail(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && recipeModal.classList.contains('open')) closeRecipeDetail();
+    });
+    recipeDoneButton.addEventListener('click', () => {
+      if (!activeRecipe) return;
+      const recipe = jowRecipes[activeRecipe.originalIndex];
+      if (sameRecipe(recipe, activeRecipe)) toggleRecipeDone({ ...recipe, originalIndex: activeRecipe.originalIndex });
+    });
+
     function guessIcon(title) {
       const t = title.toLowerCase();
       if (t.includes('mocktail') || t.includes('cocktail') || t.includes('boisson') || t.includes('jus')) return '🍹';
@@ -3074,28 +3225,44 @@
         const item = document.createElement('div');
         item.className = 'jow-item' + (rec.done ? ' done' : '');
         item.id = `dish-item-${rec.originalIndex}`;
-        item.addEventListener('click', () => {
-          const newDone = !rec.done;
-          if (newDone) triggerFullScreenFX('jow');
-          set(ref(db, `jow_recipes/${rec.originalIndex}/done`), newDone);
-          set(ref(db, `jow_recipes/${rec.originalIndex}/by`), newDone ? currentProfile : null);
-        });
+        item.addEventListener('click', () => openRecipeDetail(rec));
 
-        const who = rec.by ? `<span class="who-badge ${rec.by === 'Romain' ? 'romain' : 'amelie'}">${rec.by}</span>` : '';
-        const expiryLabel = rec.expiry
-          ? `<span class="jow-expiry" title="Date de péremption">📅 ${new Date(rec.expiry + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`
-          : '';
-        item.innerHTML = `
-          <div class="jow-left">
-            <span class="jow-icon">${rec.icon || guessIcon(rec.title)}</span>
-            <span class="jow-name">${rec.title}</span>
-          </div>
-          <div class="jow-right-meta">
-            ${expiryLabel}
-            ${who}
-            <span class="badge">${rec.done ? 'Fait ✓' : 'À faire'}</span>
-          </div>
-        `;
+        const detail = document.createElement('button');
+        detail.type = 'button';
+        detail.className = 'jow-left jow-detail-trigger';
+        detail.setAttribute('aria-label', 'Voir la recette : ' + rec.title);
+        const icon = document.createElement('span');
+        icon.className = 'jow-icon';
+        icon.textContent = rec.icon || guessIcon(rec.title);
+        const title = document.createElement('span');
+        title.className = 'jow-name';
+        title.textContent = rec.title;
+        detail.append(icon, title);
+
+        const meta = document.createElement('div');
+        meta.className = 'jow-right-meta';
+        if (rec.expiry) {
+          const expiry = document.createElement('span');
+          expiry.className = 'jow-expiry';
+          expiry.title = 'Date de péremption';
+          expiry.textContent = '📅 ' + new Date(rec.expiry + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+          meta.appendChild(expiry);
+        }
+        if (rec.by) {
+          const who = document.createElement('span');
+          who.className = 'who-badge ' + (rec.by === 'Romain' ? 'romain' : 'amelie');
+          who.textContent = rec.by;
+          meta.appendChild(who);
+        }
+        const status = document.createElement('button');
+        status.type = 'button';
+        status.className = 'badge jow-status-btn';
+        status.textContent = rec.done ? 'Fait ✓' : 'À faire';
+        status.setAttribute('aria-label', (rec.done ? 'Remettre à faire : ' : 'Marquer comme fait : ') + rec.title);
+        status.setAttribute('aria-pressed', String(!!rec.done));
+        status.addEventListener('click', e => { e.stopPropagation(); toggleRecipeDone(rec); });
+        meta.appendChild(status);
+        item.append(detail, meta);
         list.appendChild(item);
       });
     }
@@ -3288,7 +3455,7 @@
       btnSaveJow.style.display = 'inline-flex';
     });
 
-    btnSaveJow.addEventListener('click', () => {
+    btnSaveJow.addEventListener('click', async () => {
       const rows = [...jowImportPreview.querySelectorAll('.jow-import-row')];
       if (!rows.length) return;
 
@@ -3298,7 +3465,16 @@
         return { title, icon: guessIcon(title), done: false, by: null, expiry };
       });
 
-      set(ref(db, 'jow_recipes'), newRecipes);
+      try {
+        await runTransaction(ref(db, 'jow_recipes'), current => {
+          const revision = menuRevision(current);
+          return newRecipes.map(recipe => ({ ...recipe, ...(revision ? { menuRevision: revision } : {}) }));
+        }, { applyLocally: false });
+      } catch (error) {
+        console.error('Échec de l’import des recettes', error);
+        alert('Impossible d’enregistrer le menu. Réessaie dans un instant.');
+        return;
+      }
       jowPaste.value = '';
       resetJowImportPreview();
       modal.classList.remove('open');
@@ -3378,9 +3554,19 @@
       renderMedWeek();
     });
 
+    let checkedPublishedMenu = false;
     onValue(ref(db, 'jow_recipes'), snapshot => {
       jowRecipes = snapshot.val() || [];
       renderJow();
+      refreshRecipeDetail();
+      if (!checkedPublishedMenu) {
+        checkedPublishedMenu = true;
+        checkPublishedWeeklyMenu();
+        setInterval(checkPublishedWeeklyMenu, 5 * 60 * 1000);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) checkPublishedWeeklyMenu();
+        });
+      }
     });
 
     onValue(ref(db, 'love_notes'), snapshot => {
