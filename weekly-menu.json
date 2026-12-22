@@ -1,1 +1,153 @@
-null
+{
+  "revision": 1797957344000,
+  "recipes": [
+    {
+      "title": "Poulet crémeux à la toscane",
+      "portions": 4,
+      "minutes": 35,
+      "ingredients": [
+        "500 g de filet de poulet",
+        "800 g de pommes de terre",
+        "200 g d’épinards hachés",
+        "200 g de purée de tomates",
+        "15 cl de crème légère liquide",
+        "1 oignon et 2 gousses d’ail",
+        "Un peu de Grana Padano (environ 20 g)",
+        "Huile, sel, poivre"
+      ],
+      "steps": [
+        "Éplucher et couper les pommes de terre en morceaux. Les cuire 15 à 20 min dans l’eau salée jusqu’à ce qu’elles soient tendres.",
+        "Découper le poulet en morceaux et le faire dorer dans un filet d’huile pendant 5 à 7 min. Réserver.",
+        "Dans la même poêle, faire revenir l’oignon émincé et l’ail haché. Ajouter la purée de tomates et laisser mijoter 5 min.",
+        "Ajouter les épinards et la crème. Remettre le poulet, mélanger et laisser mijoter 7 à 10 min, jusqu’à cuisson complète du poulet.",
+        "Incorporer le Grana Padano, assaisonner et servir avec les pommes de terre."
+      ]
+    },
+    {
+      "title": "Porc caramélisé au gingembre",
+      "portions": 4,
+      "minutes": 40,
+      "ingredients": [
+        "1 barquette de sauté de porc (environ 500 g)",
+        "250 g de riz basmati cru",
+        "2 carottes",
+        "1 oignon",
+        "1 à 2 cuillères à soupe de miel",
+        "1 à 2 cuillères à soupe de Maggi Arôme (selon le goût)",
+        "1 gousse d’ail",
+        "Gingembre râpé ou moulu, si disponible au placard",
+        "Huile, poivre"
+      ],
+      "steps": [
+        "Rincer le riz et le cuire selon les instructions du paquet.",
+        "Couper le porc en petits morceaux, émincer l’oignon et couper les carottes en fines rondelles.",
+        "Faire dorer le porc dans une sauteuse avec un filet d’huile. Ajouter l’oignon, les carottes et l’ail, puis le gingembre si disponible.",
+        "Ajouter le miel, le Maggi Arôme et un petit verre d’eau. Laisser mijoter à couvert 20 à 30 min, en remuant de temps en temps, jusqu’à ce que le porc soit bien cuit et tendre.",
+        "Enlever le couvercle et faire réduire quelques minutes pour obtenir une sauce légèrement sirupeuse. Servir sur le riz."
+      ]
+    },
+    {
+      "title": "Gnocchis gratinés à l’italienne",
+      "portions": 4,
+      "minutes": 30,
+      "ingredients": [
+        "800 g à 1 kg de gnocchis (prélever dans les deux sachets)",
+        "400 g de purée de tomates",
+        "2 boules de mozzarella",
+        "1 oignon et 1 gousse d’ail",
+        "Une poignée d’olives noires (facultatif)",
+        "Huile, sel, poivre, herbes italiennes si disponibles"
+      ],
+      "steps": [
+        "Préchauffer le four à 200 °C.",
+        "Émincer l’oignon et le faire revenir avec l’ail. Ajouter la purée de tomates, les olives et les herbes. Faire mijoter 5 à 8 min.",
+        "Préparer les gnocchis selon leur emballage et les égoutter si nécessaire.",
+        "Mélanger les gnocchis et la sauce dans un plat à gratin. Répartir la mozzarella égouttée et coupée en morceaux sur le dessus.",
+        "Enfourner 15 min environ, jusqu’à ce que le fromage fonde et gratine légèrement."
+      ]
+    },
+    {
+      "title": "Poulet tikka masala express",
+      "portions": 4,
+      "minutes": 30,
+      "ingredients": [
+        "500 g de filet de poulet",
+        "250 g de riz basmati cru",
+        "300 g de purée de tomates",
+        "15 cl de crème légère liquide",
+        "1 oignon et 2 gousses d’ail",
+        "Mélange tikka masala, garam masala ou curry, si disponible au placard",
+        "Huile, sel, poivre"
+      ],
+      "steps": [
+        "Faire cuire le riz à l’eau selon l’emballage.",
+        "Couper le poulet en dés. Faire revenir l’oignon et l’ail dans une sauteuse avec un peu d’huile.",
+        "Ajouter le mélange d’épices disponible et remuer 30 secondes, puis ajouter le poulet. Le faire dorer 5 à 7 min.",
+        "Verser la purée de tomates et laisser mijoter 10 min, puis ajouter la crème. Poursuivre la cuisson jusqu’à ce que le poulet soit entièrement cuit et la sauce onctueuse.",
+        "Rectifier l’assaisonnement et servir avec le riz. Sans épices tikka ni curry, la recette devient simplement un poulet tomate-crème."
+      ]
+    },
+    {
+      "title": "Gratin de pommes de terre façon raclette",
+      "portions": 4,
+      "minutes": 50,
+      "ingredients": [
+        "1,2 kg de pommes de terre",
+        "1 paquet de fromage à raclette (environ 200 à 250 g)",
+        "1 paquet de lardons fumés",
+        "1 gros oignon",
+        "Une gousse d’ail",
+        "Un peu de crème légère restante, facultatif",
+        "Poivre"
+      ],
+      "steps": [
+        "Préchauffer le four à 200 °C. Éplucher et couper les pommes de terre en fines rondelles.",
+        "Précuire les rondelles 10 à 12 min dans l’eau frémissante. Égoutter.",
+        "Faire revenir les lardons et l’oignon émincé à la poêle 5 min.",
+        "Frotter un plat à gratin avec l’ail. Disposer la moitié des pommes de terre, les lardons et l’oignon, puis le reste des pommes de terre. Ajouter éventuellement le reste de crème.",
+        "Recouvrir de fromage à raclette et enfourner 20 à 25 min, jusqu’à ce que les pommes de terre soient fondantes et le dessus doré."
+      ]
+    },
+    {
+      "title": "Spaghetti au thon à la méditerranéenne",
+      "portions": 4,
+      "minutes": 25,
+      "ingredients": [
+        "400 à 500 g de spaghetti",
+        "2 boîtes de thon au naturel, égouttées",
+        "400 g de purée de tomates",
+        "1 poignée d’olives noires",
+        "1 oignon et 2 gousses d’ail",
+        "Huile, sel, poivre, herbes de Provence si disponibles"
+      ],
+      "steps": [
+        "Faire cuire les spaghetti selon l’indication du paquet en réservant un peu d’eau de cuisson.",
+        "Faire revenir l’oignon émincé et l’ail haché dans une grande poêle avec un filet d’huile.",
+        "Ajouter la purée de tomates, les olives et les herbes. Faire mijoter 8 à 10 min.",
+        "Émietter le thon dans la sauce et réchauffer 2 à 3 min. Ajouter un peu d’eau de cuisson si la sauce est trop épaisse.",
+        "Mélanger avec les spaghetti égouttés, rectifier l’assaisonnement et servir."
+      ]
+    },
+    {
+      "title": "Riz sauté aux œufs façon asiatique",
+      "portions": 4,
+      "minutes": 25,
+      "ingredients": [
+        "300 g de riz basmati cru",
+        "6 œufs",
+        "250 g de petits pois",
+        "2 carottes",
+        "1 oignon",
+        "1 à 2 cuillères à soupe de Maggi Arôme, à ajuster",
+        "Huile et poivre"
+      ],
+      "steps": [
+        "Cuire le riz et l’égoutter soigneusement. Si du riz a déjà été cuit, utiliser du riz conservé rapidement au réfrigérateur et bien réchauffé.",
+        "Émincer l’oignon, couper les carottes en petits dés et battre les œufs dans un bol.",
+        "Faire revenir oignon, carottes et petits pois dans une sauteuse chaude avec un peu d’huile pendant 5 à 8 min.",
+        "Pousser les légumes d’un côté, verser les œufs et les brouiller jusqu’à cuisson complète.",
+        "Ajouter le riz, faire sauter 3 à 5 min à feu vif et assaisonner progressivement avec le Maggi Arôme et le poivre."
+      ]
+    }
+  ]
+}
